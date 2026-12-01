@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Top Clips — Studio</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="mark">TC</div>
+  <div><strong>Top Clips</strong><small>Clip discovery & studio</small></div>
+  <span class="status">CREATOR WORKSPACE</span>
+</header>
+<main>
+  <section class="hero">
+    <p class="eyebrow">TOP CLIPS / CREATOR TOOLS</p>
+    <h1>Find moments.<br><span>Make them yours.</span></h1>
+    <p class="muted">Discover public source references, organise permissions and edit footage you are authorised to use.</p>
+  </section>
+
+  <section class="panel">
+    <div class="section-head"><div><p class="eyebrow">01 / DISCOVERY</p><h2>Find clips</h2></div><span class="chip">6 SHOWS</span></div>
+    <div class="controls">
+      <label>Show<select id="show">
+        <option>Young Sheldon</option><option>The Big Bang Theory</option>
+        <option>Brooklyn Nine-Nine</option><option>Family Guy</option>
+        <option>The Simpsons</option><option>The Blacklist</option>
+      </select></label>
+      <label>Keywords<input id="query" placeholder="e.g. Sheldon sarcasm, Holt cold open"></label>
+      <button id="searchBtn">Search sources</button>
+    </div>
+    <p class="hint">Search shows source links and metadata only. It does not download video files.</p>
+    <div id="results" class="results"><div class="empty">Your source results will appear here.</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="section-head"><div><p class="eyebrow">02 / EDITOR</p><h2>Make a vertical clip</h2></div><span class="chip">9:16 EXPORT</span></div>
+    <div class="editor-grid">
+      <div>
+        <label class="upload"><span class="upload-icon">＋</span><strong>Choose your video</strong><small>MP4, MOV, M4V or WEBM</small>
+          <input id="videoFile" type="file" accept="video/mp4,video/quicktime,video/webm,.m4v">
+        </label>
+        <label>Page watermark<input id="pageName" value="Top Clips" maxlength="40"></label>
+        <div class="setting"><span>Position</span><b>Top right</b></div>
+        <div class="setting"><span>Opacity</span><b>35%</b></div>
+        <div class="setting"><span>Export</span><b>1080 × 1920 MP4</b></div>
+      </div>
+      <div class="preview-wrap"><div class="preview"><span id="watermarkPreview" class="watermark">Top Clips</span><span class="play">▶</span><span class="preview-label">9:16 PREVIEW</span></div></div>
+    </div>
+    <label class="check"><input id="rights" type="checkbox"><span>I own this footage or have permission/licensing to edit and publish it.</span></label>
+    <button id="renderBtn" class="primary">Render video</button>
+    <p id="renderStatus" class="hint">Upload a permitted video to create your export.</p>
+  </section>
+
+  <aside class="notice"><strong>Copyright & permissions</strong>
+    <p>No edit guarantees protection from a copyright claim or strike. Cropping, mirroring, speed changes, captions and watermarks do not grant reuse rights. Use authorised footage and keep records of permissions. Public search results are references, not reuse licences.</p>
+  </aside>
+</main>
+<footer>TOP CLIPS <span>Mobile-friendly editing workspace</span></footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
