@@ -30,13 +30,21 @@ python -m venv .venv
 pip install -r requirements.txt
 cp .env.example .env
 # Set YOUTUBE_API_KEY in .env for live YouTube search.
-uvicorn app:app --host 0.0.0.0 --port 8000
+uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://localhost:8000
+Open http://127.0.0.1:8000 on the same computer. Do not expose this development server to the LAN or public internet.
 
 ## YouTube API
 Create an API key in Google Cloud Console, enable YouTube Data API v3, and set YOUTUBE_API_KEY in .env. Search results are references and links only; the app does not download video files.
 
-## Deployment
-This is a development starter, not production-hardened. Before public deployment add authentication, upload size limits, rate limiting, persistent storage, malware scanning, HTTPS and a managed render queue. Keep API keys private and never commit .env.
+## Render QA and delivery checklist
+
+- [x] Accept rights-confirmed MP4/MOV/M4V/WEBM inputs; return valid, complete 1080 × 1920 H.264 MP4 for the original generated test fixture.
+- [x] Run one FFmpeg job at a time per server process without occupying the asynchronous event loop. Treat watermark input as literal text. Reject empty uploads, cap render input at 50 MiB, and remove temporary files on failure.
+- [ ] Test the mobile browser's file picker → preview → render → Download flow for authorised local footage; check slow uplink, interruption, landscape, and write errors.
+- [ ] Catch YouTube metadata timeouts, malformed data, throttling and quota exhaustion without leaking API keys; test with offline provider doubles before live testing.
+- [ ] Add deliberate trimming or a duration policy, visible busy feedback, and a local export cleanup/retention policy with no silent loss.
+- [ ] Before any non-local deployment: authentication, streaming request-size limits before multipart parsing, rate limits, HTTPS, resource-isolated rendering, upload validation/scanning, and authenticated expiring export links. The current in-worker cap is not a network ingress limit. Keep API keys private and never commit .env.
+
+Run the endpoint suite with FFmpeg, FFprobe and DejaVu fonts in PATH, and install the test client with `pip install httpx==0.28.1`, then `python -m unittest discover -v -s tests`. This suite uses generated footage and never calls YouTube.
