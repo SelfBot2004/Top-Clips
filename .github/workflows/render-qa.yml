@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: top-clips-render-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   render:
     runs-on: ubuntu-24.04
@@ -27,3 +31,7 @@ jobs:
           .venv/bin/pip install -r requirements.txt 'httpx==0.28.1'
       - name: Verify local render endpoints
         run: .venv/bin/python -m unittest discover -v -s tests
+      - name: Verify touch viewport with existing runner browser
+        run: |
+          npm install --no-save --no-package-lock 'playwright-core@1.62.1'
+          PYTHON_BIN="$PWD/.venv/bin/python" bash tests/run_mobile_render_smoke.sh
