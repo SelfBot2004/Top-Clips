@@ -1,6 +1,8 @@
 import os
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -16,6 +18,9 @@ BASE = Path(__file__).parent
 UPLOADS, EXPORTS = BASE / "uploads", BASE / "exports"
 UPLOADS.mkdir(exist_ok=True)
 EXPORTS.mkdir(exist_ok=True)
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+COPY_CHUNK_BYTES = 1024 * 1024
+RENDER_SLOTS = BoundedSemaphore(1)
 
 SHOW_QUERIES = {
     "Young Sheldon": "Young Sheldon official clips",
@@ -68,7 +73,7 @@ def search(show: str, q: str = ""):
 
 
 @app.post("/api/render")
-async def render_video(
+def render_video(
     file: UploadFile = File(...),
     page_name: str = Form("Top Clips"),
     confirm_rights: Optional[str] = Form(None),
@@ -81,34 +86,58 @@ async def render_video(
     if not shutil.which("ffmpeg"):
         raise HTTPException(500, "FFmpeg is not installed on the server.")
 
+    if file.size is not None and file.size > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Video exceeds the 50 MiB render limit.")
+    if not RENDER_SLOTS.acquire(blocking=False):
+        raise HTTPException(503, "A render is already running. Try again shortly.",
+                            headers={"Retry-After": "5"})
     job_id = uuid.uuid4().hex
-    source, output = UPLOADS / f"{job_id}{suffix}", EXPORTS / f"{job_id}.mp4"
-    with source.open("wb") as target:
-        shutil.copyfileobj(file.file, target)
 
-    label = (page_name or "Top Clips").strip()[:40]
-    label = label.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'").replace("%", "\\%")
-    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-    font_arg = f":fontfile='{font_path}'" if Path(font_path).exists() else ""
-    video_filter = (
-        "scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,"
-        f"drawtext=text='{label}'{font_arg}:fontcolor=white@0.35:"
-        "fontsize=34:x=w-tw-48:y=48:shadowcolor=black@0.18:shadowx=1:shadowy=1"
-    )
-    command = [
-        "ffmpeg", "-y", "-i", str(source), "-vf", video_filter,
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(output)
-    ]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=900)
+        with TemporaryDirectory(prefix="render-", dir=UPLOADS) as workspace:
+            job = Path(workspace)
+            source = job / f"input{suffix}"
+            count = 0
+            with source.open("wb") as target:
+                while chunk := file.file.read(COPY_CHUNK_BYTES):
+                    count += len(chunk)
+                    if count > MAX_UPLOAD_BYTES:
+                        raise HTTPException(413, "Video exceeds the 50 MiB render limit.")
+                    target.write(chunk)
+            if not count:
+                raise HTTPException(400, "The uploaded video is empty.")
+
+            # Keep all user text out of the filter grammar, including expansion syntax.
+            label = " ".join((page_name or "").split())[:40] or "Top Clips"
+            (job / "label.txt").write_text(label, encoding="utf-8")
+            font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+            font_arg = f":fontfile='{font_path}'" if Path(font_path).exists() else ""
+            video_filter = (
+                "scale=1080:1920:force_original_aspect_ratio=increase,"
+                "crop=1080:1920,"
+                f"drawtext=textfile=label.txt:expansion=none{font_arg}:fontcolor=white@0.35:"
+                "fontsize=34:x=w-tw-48:y=48:shadowcolor=black@0.18:shadowx=1:shadowy=1"
+            )
+            command = [
+                "ffmpeg", "-nostdin", "-y", "-format_whitelist", "mov,matroska,webm",
+                "-i", source.name, "-map", "0:v:0", "-map", "0:a:0?",
+                "-filter_threads", "1", "-vf", video_filter,
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+                "-threads", "2", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+                "output.mp4",
+            ]
+            result = subprocess.run(command, cwd=job, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=900)
+            output = job / "output.mp4"
+            if result.returncode != 0 or not output.is_file() or not output.stat().st_size:
+                raise HTTPException(422, "Rendering failed. Check that the uploaded video is valid.")
+            output.replace(EXPORTS / f"{job_id}.mp4")
     except subprocess.TimeoutExpired:
-        source.unlink(missing_ok=True)
         raise HTTPException(504, "Render timed out.")
-    source.unlink(missing_ok=True)
-    if result.returncode != 0 or not output.exists():
-        raise HTTPException(500, "Rendering failed. Check that the uploaded video is valid.")
+    except OSError:
+        raise HTTPException(500, "The render could not be saved. Check server storage and FFmpeg.")
+    finally:
+        RENDER_SLOTS.release()
     return {"download_url": f"/api/download/{job_id}", "filename": "top-clips-export.mp4"}
 
 
